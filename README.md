@@ -1,20 +1,53 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AI Resume Agent</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-<style>*{box-sizing:border-box}body{margin:0;background:#0f172a;color:#e2e8f0;font:16px Arial,sans-serif}header{text-align:center;padding:36px 16px;background:linear-gradient(120deg,#2563eb,#7c3aed)}main{max-width:900px;margin:auto;padding:20px}section{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;margin-bottom:20px}h1,h2{margin-top:0}label{display:block;margin:16px 0 8px}textarea,input{width:100%;background:#0f172a;color:white;border:1px solid #64748b;border-radius:8px;padding:12px;font:inherit}textarea{min-height:140px}button{background:#2563eb;color:white;border:0;padding:13px 20px;border-radius:8px;margin-top:12px;cursor:pointer;font:inherit}button:disabled{opacity:.5}#score{font-size:48px;color:#86efac}progress{width:100%;height:20px}li{margin:8px 0}#chat{white-space:pre-wrap;max-height:320px;overflow:auto;background:#0f172a;padding:14px;border-radius:8px}footer{text-align:center;padding:20px;color:#94a3b8}small{color:#cbd5e1}</style></head><body>
-<header><h1>AI Resume Agent</h1><p>Resume analysis and career preparation</p></header><main><section><h2>Resume and job description</h2><label for="file">Upload PDF, DOCX or TXT</label><input id="file" type="file" accept=".pdf,.docx,.txt"><p id="status" role="status"></p><label for="resume">Resume text</label><textarea id="resume" placeholder="Upload or paste your resume"></textarea><label for="job">Job description</label><textarea id="job" placeholder="Paste job requirements"></textarea><button id="analyze">Analyze resume</button><p><small>Local rule-based analysis. Estimated keyword match, not an employer ATS score.</small></p></section>
-<section id="results" hidden><h2>Analysis report</h2><div id="score"></div><progress id="bar" max="100" value="0"></progress><h3>Matched skills</h3><p id="matched"></p><h3>Missing skills</h3><p id="missing"></p><h3>Recommendations</h3><ul id="tips"></ul><h3>Interview questions</h3><ul id="questions"></ul><button id="download">Download report</button></section>
-<section><h2>Career assistant</h2><div id="chat" role="log">Agent: Analyze your resume, then ask about skills, score, improvements or interview questions.</div><label for="question">Your question</label><input id="question" placeholder="How can I improve my resume?"><button id="send">Send</button></section></main><footer>Developed by Varun Karampudi</footer>
-<script>
-const $=id=>document.getElementById(id);let report=null;
-const skills='Python,Java,JavaScript,TypeScript,HTML,CSS,React,Node.js,Express,SQL,MySQL,MongoDB,PostgreSQL,Machine Learning,Deep Learning,Generative AI,RAG,LLM,Prompt Engineering,LangChain,Vector Databases,REST API,Git,GitHub,Docker,Kubernetes,AWS,Azure,Linux,Data Structures,Algorithms,Object Oriented Programming,Operating Systems,Flask,Django,FastAPI,TensorFlow,PyTorch,Pandas,NumPy,Embedded Systems,Arduino,ESP32,C++,C Programming,Communication,Problem Solving,Agile,Testing,Debugging'.split(',');
-function norm(s){return s.toLowerCase().replace(/react\.js/g,'react').replace(/nodejs/g,'node.js').replace(/rest apis/g,'rest api').replace(/object-oriented/g,'object oriented').replace(/\bdsa\b/g,'data structures algorithms').replace(/\bgenai\b/g,'generative ai').replace(/\s+/g,' ')}
-function has(s,k){return new RegExp('(^|[^a-z0-9])'+norm(k).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'($|[^a-z0-9])','i').test(s)}
-if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('analyze').disabled=true;$('status').textContent='Reading file...';try{let t='';if(/\.pdf$/i.test(f.name)){const p=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;for(let i=1;i<=p.numPages;i++){const c=await(await p.getPage(i)).getTextContent();t+=c.items.map(x=>x.str).join(' ')+'\n'}}else if(/\.docx$/i.test(f.name)){t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}else if(/\.txt$/i.test(f.name)){t=await f.text()}else throw Error('Unsupported format');if(!t.trim())throw Error('No readable text. Paste your resume manually.');$('resume').value=t;$('status').textContent='Resume loaded.'}catch(e){$('status').textContent='Unable to read file: '+e.message}finally{$('analyze').disabled=false}};
-function list(id,items){$(id).replaceChildren(...items.map(x=>{const li=document.createElement('li');li.textContent=x;return li}))}
-$('analyze').onclick=()=>{const r=norm($('resume').value),j=norm($('job').value);if(!r.trim()||!j.trim())return alert('Enter both resume and job description.');const required=skills.filter(k=>has(j,k));if(!required.length)return alert('No supported skills detected in this job description.');const matched=required.filter(k=>has(r,k)),missing=required.filter(k=>!has(r,k)),score=Math.round(100*matched.length/required.length);const tips=['Use truthful job-specific keywords.','Describe project outcomes and measurable achievements.','Keep headings clear and formatting readable.'];if(missing.length)tips.unshift('Learn or demonstrate these skills if relevant: '+missing.join(', '));if(!has(r,'github'))tips.push('Add relevant GitHub repositories.');const questions=required.slice(0,10).map(k=>'Explain '+k+' and how you would apply it in a project.');questions.push('Describe your most relevant project and its architecture.');report={score,matched,missing,tips,questions};$('score').textContent=score+'%';$('bar').value=score;$('matched').textContent=matched.join(', ')||'None';$('missing').textContent=missing.join(', ')||'None';list('tips',tips);list('questions',questions);$('results').hidden=false;};
-$('download').onclick=()=>{if(!report)return;const text='Resume Analysis\nEstimated match: '+report.score+'%\nMatched: '+report.matched.join(', ')+'\nMissing: '+report.missing.join(', ')+'\nRecommendations:\n'+report.tips.join('\n')+'\nInterview questions:\n'+report.questions.join('\n');const url=URL.createObjectURL(new Blob([text],{type:'text/plain'}));const a=document.createElement('a');a.href=url;a.download='resume-analysis.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-$('send').onclick=()=>{const q=$('question').value.trim();if(!q)return;let a='Please analyze your resume first.';if(report){if(/interview|question/i.test(q))a=report.questions.join('\n');else if(/missing|learn|skill/i.test(q))a='Matched: '+(report.matched.join(', ')||'None')+'\nMissing: '+(report.missing.join(', ')||'None');else if(/score|ats|match/i.test(q))a='Your estimated skill match is '+report.score+'%.';else if(/improve|recommend|resume|tip/i.test(q))a=report.tips.join('\n');else a='I can answer questions about your score, skills, recommendations and interview preparation.'}$('chat').textContent+='\n\nYou: '+q+'\nAgent: '+a;$('chat').scrollTop=$('chat').scrollHeight;$('question').value=''};$('question').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
-</script></body></html># AI Resume Agent
-Streamlit portfolio prototype. Run with streamlit run app.py.
+# AI Resume Agent
+
+A static, rule-based resume analysis tool for career preparation.
+
+## How It Works
+
+This application performs **local, client-side rule-based analysis** of your resume against a job description. It does **not** use AI/ML models or call external APIs. The analysis works by:
+
+1. **Skill Extraction**: Scanning the job description for known skills from a predefined list (Python, Java, React, AWS, Docker, etc.)
+2. **Keyword Matching**: Checking whether each required skill appears in your resume text using pattern matching
+3. **Score Calculation**: Computing an estimated match percentage based on the ratio of matched to required skills
+4. **Recommendations**: Generating actionable tips for improving your resume based on missing skills
+
+The analysis is entirely rule-based — there is no machine learning, no natural language processing, and no external service calls.
+
+## Features
+
+- Upload or paste your resume (supports PDF, DOCX, and TXT formats)
+- Paste a job description to analyze
+- Get an estimated skill match score
+- View matched and missing skills
+- Receive personalized recommendations
+- Generate interview questions based on required skills
+- Download your analysis report
+- Chat with a career assistant about your results
+
+## Deployment
+
+This is a **static web application** and can be deployed to any static hosting service.
+
+### Deploy to Netlify
+
+1. Go to [Netlify](https://www.netlify.com/) and sign in
+2. Click "New site from Git"
+3. Connect your GitHub repository
+4. Set the publish directory to the repository root (or leave it empty)
+5. Click "Deploy site"
+
+Alternatively, you can drag and drop the `index.html` file directly to Netlify's drag-and-drop deploy area.
+
+### Local Development
+
+Simply open `index.html` in a web browser. No server or build step is required.
+
+## Project Structure
+
+- `index.html` — The complete static application (HTML, CSS, and JavaScript)
+- `app.py` — Flask backend (optional, not required for static deployment)
+- `requirements.txt` — Python dependencies for the Flask backend
+
+## Author
+
+Developed by Varun Karampudi
